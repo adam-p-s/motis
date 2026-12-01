@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { Combobox } from 'bits-ui';
 	import { geocode, type LocationType, type Match, type Mode } from '@motis-project/motis-client';
-	import { MapPinHouse as House, MapPin as Place } from '@lucide/svelte';
+	import { MapPinHouse as House, MapPin as Place, X } from '@lucide/svelte';
 	import { parseCoordinatesToLocation, type Location } from './Location';
 	import { language } from './i18n/translation';
 	import * as maplibregl from 'maplibre-gl';
 	import { getModeStyle, type LegLike } from './modeStyle';
-
 	let {
 		items = $bindable([]),
 		selected = $bindable(),
@@ -15,8 +14,13 @@
 		place,
 		type,
 		transitModes,
-		onChange = () => {}
-	}: {
+		onChange = () => {},
+        onNearest,
+        nearestBusy = false,
+        endInset = 0,
+        reserve = 0,
+        onClear = () => {},
+    }: {
 		items?: Array<Location>;
 		selected: Location;
 		placeholder?: string;
@@ -25,10 +29,35 @@
 		type?: undefined | LocationType;
 		transitModes?: Mode[];
 		onChange?: (location: Location) => void;
-	} = $props();
+        onNearest?: () => void;
+        nearestBusy?: boolean;
+        endInset?: number;
+        reserve?: number;
+        onClear?: () => void;
+    } = $props();
 
 	let inputValue = $state('');
 	let match = $state('');
+
+    // Space needed on the right (px): the buttons drawn inside the box, or `reserve`
+    // if other buttons overlay the box and typed text must stay clear of them
+    const padRight = $derived(
+        Math.max(reserve, endInset + (inputValue ? 28 : 0) + (onNearest ? 28 : 0))
+    );
+
+    // Empties the text box only. `selected` is left untouched, so an existing
+    // search or departures card stays until a new entry is chosen.
+    const clearInput = () => {
+        clearTimeout(timer);
+        inputValue = '';
+        match = ''; // lets the same entry be picked again afterwards
+        items = [];
+        if (ref) {
+            (ref as HTMLInputElement).value = '';
+            ref.focus();
+        }
+        onClear();
+    };
 
 	const getDisplayArea = (match: Match | undefined) => {
 		if (match) {
@@ -57,10 +86,7 @@
 		return '';
 	};
 
-	const getLabel = (match: Match) => {
-		const displayArea = getDisplayArea(match);
-		return displayArea ? match.name + ', ' + displayArea : match.name;
-	};
+    const getLabel = (match: Match) => match.name;
 
 	const updateGuesses = async () => {
 		const coord = parseCoordinatesToLocation(inputValue);
@@ -86,6 +112,8 @@
 			console.error('TYPEAHEAD ERROR: ', error);
 			return;
 		}
+        if (!inputValue) return;   // input was cleared while the request was running
+
 		items = matches!.map((match: Match): Location => {
 			return {
 				label: getLabel(match),
@@ -152,16 +180,44 @@
 		}
 	}}
 >
-	<Combobox.Input
-		{placeholder}
-		{name}
-		bind:ref
-		class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-		autocomplete="off"
-		oninput={(e: Event) => (inputValue = (e.currentTarget as HTMLInputElement).value)}
-		aria-label={placeholder}
-		data-combobox-input={inputValue}
-	/>
+    <div class="relative w-full">
+        <Combobox.Input
+                {placeholder}
+                {name}
+                bind:ref
+                class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base md:text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                style={padRight ? `padding-right: ${padRight + 8}px` : undefined}
+                autocomplete="off"
+                oninput={(e: Event) => (inputValue = (e.currentTarget as HTMLInputElement).value)}
+                aria-label={placeholder}
+                data-combobox-input={inputValue}
+        />
+        <div class="absolute inset-y-0 flex items-center" style="right: {endInset + 4}px">
+            {#if inputValue}
+                <button
+                        type="button"
+                        class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        title="Clear"
+                        aria-label="Clear"
+                        onclick={clearInput}
+                >
+                    <X class="size-4" />
+                </button>
+            {/if}
+            {#if onNearest}
+                <button
+                        type="button"
+                        class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+                        title="My closest stop"
+                        aria-label="My closest stop"
+                        disabled={nearestBusy}
+                        onclick={onNearest}
+                >
+                    <Place class="size-4 {nearestBusy ? 'animate-pulse' : ''}" />
+                </button>
+            {/if}
+        </div>
+    </div>
 	{#if items.length !== 0}
 		<Combobox.Portal>
 			<Combobox.Content
