@@ -55,7 +55,7 @@
 	import StopTimes from '$lib/StopTimes.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { language, t } from '$lib/i18n/translation';
-	import { pushState, replaceState } from '$app/navigation';
+	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { preprocessItinerary, updateItinerary } from '$lib/preprocessItinerary';
 	import * as Tabs from '$lib/components/ui/tabs';
@@ -88,26 +88,27 @@
 	const hasDark: boolean = Boolean(urlParams?.has('dark'));
 	const hasLight: boolean = Boolean(urlParams?.has('light'));
 	const isSmallScreen = new MediaQuery('(max-width: 768px)');
-	let activeTab = $derived<'connections' | 'departures' | 'isochrones'>(
-		page.state.activeTab ??
-			(urlParams?.has('one')
-				? 'isochrones'
-				: urlParams?.has('stopId')
-					? 'departures'
-					: 'connections')
-	);
+    // Non-"Max" phones (iPhone Pro Max is 430px wide): slightly smaller content
+    const isNarrowPhone = new MediaQuery('(max-width: 429px)');
+    let activeTab = $derived<'connections' | 'departures'>(
+        page.state.activeTab === 'isochrones'
+            ? 'departures'
+            : (page.state.activeTab ??
+                (urlParams?.has('fromPlace') || urlParams?.has('toPlace') || urlParams?.has('itineraryId')
+                    ? 'connections'
+                    : 'departures'))
+    );
 	const setActiveTab = (tab: typeof activeTab) => {
 		activeTab = tab;
 		pushState('', { activeTab: tab });
 	};
 	let dataAttributionLink: string | undefined = $state(undefined);
-	type ColorMode = 'none' | 'stops' | 'rt' | 'route' | 'mode';
+	type ColorMode = 'none' | 'stops' | 'rt';
 	let colorMode = $state<ColorMode>('stops');
 	const colorModeOptions: { value: ColorMode; label: string; icon: typeof Ban }[] = [
 		{ value: 'none', label: t.colorMode.none, icon: Ban },
 		{ value: 'stops', label: t.colorMode.stops, icon: MapPin },
-		{ value: 'route', label: t.colorMode.route, icon: Palette },
-		{ value: 'mode', label: t.colorMode.mode, icon: TrainFront },
+
 		{ value: 'rt', label: t.colorMode.rt, icon: Rss }
 	];
 	let showMap = $state(!isSmallScreen.current);
@@ -161,6 +162,8 @@
 			: undefined
 	);
 
+    let locating = $state(false);
+
 	const geolocate = new maplibregl.GeolocateControl({
 		positionOptions: {
 			enableHighAccuracy: true
@@ -168,6 +171,9 @@
 		showAccuracyCircle: false,
 		trackUserLocation: true
 	});
+
+    geolocate.on('trackuserlocationstart', () => (locating = true));
+    geolocate.on('trackuserlocationend', () => (locating = false));
 
 	const getLocation = () => {
 		geolocate.trigger();
@@ -381,6 +387,7 @@
 
 	let advancedOptionsOpen = $state<boolean>(false);
 	let isochronesAdvancedOptionsOpen = $state<boolean>(false);
+    let followingLocation = $state(false);
 	let fromMarker = $state<maplibregl.Marker>();
 	let toMarker = $state<maplibregl.Marker>();
 	let oneMarker = $state<maplibregl.Marker>();
@@ -758,6 +765,21 @@
 	let baseResponse = $state<Promise<PlanResponse>>();
 	let routingResponses = $state<Array<Promise<PlanResponse>>>([]);
 	let stopNameFromResponse = $state<string>('');
+    const itinerarySignature = (it: Itinerary | undefined) =>
+        it ? `${it.id}|${it.legs.map((l) => l.tripId ?? l.mode).join(',')}` : '';
+
+    // Latest refresh of the open journey. Kept outside page.state, so a refresh does
+    // not touch history, scroll handling or the map. It only applies while the
+    // journey it was made for is still the one being shown.
+    let refreshedItinerary = $state.raw<{ key: string; value: Itinerary }>();
+    let shownItinerary = $derived(
+        refreshedItinerary && refreshedItinerary.key === itinerarySignature(page.state.selectedItinerary)
+            ? refreshedItinerary.value
+            : page.state.selectedItinerary
+    );
+    const selectedItineraryId = $derived(page.state.selectedItinerary?.id);
+    let refreshInFlight = false;
+
 	let refreshingItinerary = $state(false);
 	let pageTitle = $derived(
 		getPageTitle(
@@ -775,46 +797,65 @@
 		)
 	);
 
-	const refreshSelectedItinerary = async () => {
-		const itineraryId = page.state.selectedItinerary?.id;
-		if (!itineraryId || refreshingItinerary) {
-			return;
-		}
+    const refreshSelectedItinerary = async (silent: boolean = false) => {
+        const base = page.state.selectedItinerary;
+        const itineraryId = base?.id;
+        if (!base || !itineraryId || refreshInFlight) {
+            return;
+        }
+        const key = itinerarySignature(base);
 
-		refreshingItinerary = true;
-		try {
-			const { data: refreshed, error } = await refreshItinerary({
-				query: {
-					itineraryId,
-					joinInterlinedLegs: false,
-					detailedLegs: true,
-					detailedTransfers: true,
-					withFares: true,
-					numLegAlternatives: 3,
-					language: [language],
-					...refreshLegAlternativeParams
-				}
-			});
+        refreshInFlight = true;
+        if (!silent) refreshingItinerary = true;
+        try {
+            const { data: refreshed, error } = await refreshItinerary({
+                query: {
+                    itineraryId,
+                    joinInterlinedLegs: false,
+                    detailedLegs: true,
+                    detailedTransfers: true,
+                    withFares: true,
+                    numLegAlternatives: 3,
+                    language: [language],
+                    ...refreshLegAlternativeParams
+                }
+            });
 
-			if (error) {
-				console.log(error);
-				alert(String((error as Record<string, unknown>).error?.toString() ?? error));
-				return;
-			}
-			if (refreshed && page.state.selectedItinerary?.id === itineraryId) {
-				updateItinerary(refreshed, from, to);
-				replaceState('', {
-					...page.state,
-					selectedItinerary: refreshed
-				});
-			}
-		} catch (e) {
-			console.log(e);
-			alert(String(e));
-		} finally {
-			refreshingItinerary = false;
-		}
-	};
+            if (error) {
+                console.log(error);
+                if (!silent) alert(String((error as Record<string, unknown>).error?.toString() ?? error));
+                return;
+            }
+            // Ignore the result if the user has moved on (e.g. picked an alternative)
+            if (refreshed && itinerarySignature(page.state.selectedItinerary) === key) {
+                updateItinerary(refreshed, from, to);
+                // Only re-render when something actually changed
+                if (JSON.stringify(refreshed) !== JSON.stringify(shownItinerary)) {
+                    refreshedItinerary = { key, value: refreshed };
+                }
+            }
+        } catch (e) {
+            console.log(e);
+            if (!silent) alert(String(e));
+        } finally {
+            refreshInFlight = false;
+            refreshingItinerary = false;
+        }
+    };
+
+    // Keep the open journey up to date while it is visible
+    $effect(() => {
+        if (!selectedItineraryId || activeTab != 'connections') return;
+        const refreshIfVisible = () => {
+            if (document.visibilityState === 'visible') refreshSelectedItinerary(true);
+        };
+        const timer = setInterval(refreshIfVisible, 15000);
+        document.addEventListener('visibilitychange', refreshIfVisible);
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', refreshIfVisible);
+        };
+    });
 
 	const baseSearch = (baseQuery: PlanData) => {
 		const base = plan(baseQuery).then(preprocessItinerary(from, to));
@@ -998,6 +1039,27 @@
 		}
 	});
 
+    let autoLocateDone = false;
+
+    $effect(() => {
+        if (!map || autoLocateDone) return;
+        autoLocateDone = true;
+
+        if (
+            urlParams?.has('itineraryId') ||
+            urlParams?.has('stopId') ||
+            urlParams?.has('tripId')
+        ) {
+            return;
+        }
+
+        tick().then(() => {
+            if (!geolocate.trigger()) {
+                map.once('load', () => geolocate.trigger());
+            }
+        });
+    });
+
 	$effect(() => {
 		if (map) {
 			if (page.state.selectedItinerary && activeTab == 'connections') {
@@ -1016,9 +1078,9 @@
 	});
 
 	$effect(() => {
-		if (!map || activeTab != 'connections' || !baseQuery) {
-			return;
-		}
+        if (!map || activeTab != 'connections' || !baseQuery || followingLocation) {
+            return;
+        }
 		Promise.all(routingResponses).then((responses) => {
 			if (map) {
 				let it = responses.flatMap((response) => response.itineraries);
@@ -1075,12 +1137,14 @@
 	<Control class="min-h-0 shrink-0 overflow-hidden">
 		<Tabs.Root
 			bind:value={() => activeTab, setActiveTab}
-			class="flex h-full min-h-0 max-h-[97dvh] max-w-full w-[520px] flex-col overflow-hidden"
+			class="flex h-full min-h-0 max-h-[97dvh] max-w-full w-[var(--panel-w)] flex-col overflow-hidden"
 		>
-			<Tabs.List class="grid shrink-0 grid-cols-3">
+			<Tabs.List class="grid shrink-0 grid-cols-2">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
 				<Tabs.Trigger value="departures">{t.departures}</Tabs.Trigger>
-				<Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
+                {#if false}
+                    <Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
+                {/if}
 			</Tabs.List>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
 				<Card class="max-h-[calc(97dvh-2.5rem)] overflow-hidden bg-background rounded-lg">
@@ -1092,6 +1156,7 @@
 						bind:to
 						bind:time
 						bind:arriveBy
+                        bind:following={followingLocation}
 						bind:useRoutedTransfers
 						bind:maxTransfers
 						bind:pedestrianProfile
@@ -1134,13 +1199,14 @@
 					/>
 				</Card>
 			</Tabs.Content>
-			<Tabs.Content value="departures" class="min-h-0 overflow-hidden">
-				<Card
-					class="max-h-[calc(97dvh-2.5rem)] overflow-y-auto overflow-x-hidden bg-background rounded-lg"
-				>
-					<DeparturesMask bind:time />
-				</Card>
-			</Tabs.Content>
+            <Tabs.Content value="departures" class="min-h-0 overflow-hidden">
+                <Card
+                        class="max-h-[calc(97dvh-2.5rem)] overflow-y-auto overflow-x-hidden bg-background rounded-lg"
+                >
+                    <DeparturesMask bind:time />
+                </Card>
+            </Tabs.Content>
+            {#if false}
 			<Tabs.Content value="isochrones" class="min-h-0 overflow-hidden">
 				<Card class="max-h-[calc(97dvh-2.5rem)] overflow-hidden bg-background rounded-lg">
 					<IsochronesMask
@@ -1188,13 +1254,14 @@
 					/>
 				</Card>
 			</Tabs.Content>
+            {/if}
 		</Tabs.Root>
 	</Control>
 
 	{#if activeTab == 'connections' && routingResponses.length !== 0 && !page.state.selectedItinerary}
 		<Control class="min-h-0 md:flex md:flex-col md:mb-2} ">
 			<Card
-				class="scrollable w-[520px] h-full md:h-[70vh] {isSmallScreen.current
+				class="scrollable w-[var(--panel-w)] max-w-[calc(100vw-1rem)] h-full md:h-[70vh] {isSmallScreen.current
 					? 'border-0 shadow-none'
 					: ''} overflow-x-hidden bg-background rounded-lg mb-2"
 			>
@@ -1231,7 +1298,7 @@
 
 	{#if activeTab == 'connections' && page.state.selectedItinerary}
 		<Control class="min-h-0 md:mb-2 md:flex">
-			<Card class="w-[520px] bg-background rounded-lg  flex flex-col mb-2">
+			<Card class="w-[var(--panel-w)] max-w-[calc(100vw-1rem)] bg-background rounded-lg  flex flex-col mb-2">
 				<div class="w-full flex justify-between items-center shadow-md pl-1 mb-1">
 					<div class="ml-2 flex items-baseline gap-2">
 						<h2 class="text-base font-semibold">{t.journeyDetails}</h2>
@@ -1249,7 +1316,7 @@
 							title={t.refreshItinerary}
 							aria-label={t.refreshItinerary}
 							disabled={refreshingItinerary || !page.state.selectedItinerary.id}
-							onclick={refreshSelectedItinerary}
+                            onclick={() => refreshSelectedItinerary()}
 						>
 							<RefreshCw class={refreshingItinerary ? 'animate-spin' : ''} />
 						</Button>
@@ -1267,8 +1334,10 @@
 				<div
 					class={'p-2 md:p-4 overflow-y-auto overflow-x-hidden min-h-0 ' +
 						(showMap ? 'md:max-h-[60vh]' : '')}
+                    style:zoom={isNarrowPhone.current ? 0.9 : undefined}
 				>
-					<ConnectionDetail itinerary={page.state.selectedItinerary} />
+                    <ConnectionDetail itinerary={shownItinerary!} />
+
 				</div>
 			</Card>
 		</Control>
@@ -1280,7 +1349,7 @@
 
 	{#if activeTab == 'departures' && page.state.selectedStop}
 		<Control class="min-h-0 md:mb-2">
-			<Card class="w-[520px] md:max-h-[60vh] h-full bg-background rounded-lg flex flex-col mb-2">
+			<Card class="w-[var(--panel-w)] max-w-[calc(100vw-1rem)] md:max-h-[60vh] h-full bg-background rounded-lg flex flex-col mb-2">
 				<div class="w-full flex justify-between items-center shadow-md pl-1 mb-1">
 					<h2 class="ml-2 text-base font-semibold">
 						{#if page.state.stopArriveBy}
@@ -1318,7 +1387,7 @@
 
 	{#if activeTab == 'isochrones' && one.match}
 		<Control class="min-h-0 md:mb-2 {isochronesOptions.status == 'DONE' ? 'hide' : ''}">
-			<Card class="w-[520px] overflow-y-auto overflow-x-hidden bg-background rounded-lg">
+			<Card class="w-[var(--panel-w)] max-w-[calc(100vw-1rem)] overflow-y-auto overflow-x-hidden bg-background rounded-lg">
 				<IsochronesInfo options={isochronesOptions} />
 			</Card>
 		</Control>
@@ -1355,7 +1424,7 @@
 
 		{#if browser}
 			{#if isSmallScreen.current}
-				<Drawer class="relative z-10 h-full mt-3 flex flex-col" bind:showMap>
+                <Drawer class="relative z-10 mt-16 h-[calc(100%-4rem)] flex flex-col" bind:showMap>
 					{@render resultContent()}
 				</Drawer>
 			{:else}
@@ -1411,9 +1480,10 @@
 					>
 						<Compass class="w-5 h-5" />
 					</Button>
-					<Button size="icon" title={t.showMyLocation} onclick={() => getLocation()}>
+					<Button size="icon" variant={locating ? 'default' : 'secondary'} title={t.showMyLocation} onclick={() => getLocation()}>
 						<LocateFixed class="w-5 h-5" />
 					</Button>
+                    {#if false}
 					<Button
 						size="icon"
 						title={t.toggleHillshades}
@@ -1422,6 +1492,7 @@
 					>
 						<MountainSnow class="w-5 h-5" />
 					</Button>
+                    {/if}
 				</Control>
 				{#if showRoutes}
 					<Routes
