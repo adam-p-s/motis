@@ -1,5 +1,7 @@
 import { language } from './i18n/translation';
 
+const dateLocale = 'en-GB';
+
 export const formatTime = (d: Date, timeZone: string | undefined): string => {
 	return d.toLocaleTimeString(language, {
 		hour: 'numeric',
@@ -10,7 +12,7 @@ export const formatTime = (d: Date, timeZone: string | undefined): string => {
 };
 
 export const formatDate = (d: Date, timeZone: string | undefined): string => {
-	return d.toLocaleDateString(language, {
+	return d.toLocaleDateString(dateLocale, {
 		day: 'numeric',
 		month: 'numeric',
 		year: 'numeric',
@@ -19,7 +21,7 @@ export const formatDate = (d: Date, timeZone: string | undefined): string => {
 };
 
 export const formatDateTime = (d: Date, timeZone: string | undefined): string => {
-	return d.toLocaleDateString(language, {
+	return d.toLocaleDateString(dateLocale, {
 		day: 'numeric',
 		month: 'numeric',
 		year: 'numeric',
