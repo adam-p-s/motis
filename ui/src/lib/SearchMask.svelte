@@ -18,6 +18,7 @@
 	import DateInput from '$lib/DateInput.svelte';
 	import { posToLocation, type Location } from '$lib/Location';
 	import type { PrePostDirectMode } from '$lib/Modes';
+    import { page } from '$app/state';
 
 	let {
 		geocodingBiasPlace,
@@ -65,6 +66,7 @@
 		pedestrianSpeed = $bindable(),
 		cyclingSpeed = $bindable(),
 		additionalTransferTime = $bindable(),
+        following = $bindable(false),
 		hasDebug = false
 	}: {
 		geocodingBiasPlace?: maplibregl.LngLatLike;
@@ -112,22 +114,75 @@
 		pedestrianSpeed: PedestrianSpeed;
 		cyclingSpeed: CyclingSpeed;
 		additionalTransferTime: number | undefined;
+        following: boolean;
 		hasDebug: boolean;
 	} = $props();
 
 	let fromItems = $state<Array<Location>>([]);
 	let toItems = $state<Array<Location>>([]);
-	const getLocation = () => {
-		if (navigator && navigator.geolocation) {
-			navigator.geolocation.getCurrentPosition(applyPosition, (e) => console.log(e), {
-				enableHighAccuracy: true
-			});
-		}
-	};
+    // "My location" starts following: From is kept at the user's position while moving
+    const FOLLOW_MIN_DISTANCE_M = 50;
+    const FOLLOW_MIN_INTERVAL_MS = 15000;
+    let watchId: number | undefined;
+    let lastApplied: { lat: number; lon: number; at: number } | undefined;
 
-	const applyPosition = (position: { coords: { latitude: number; longitude: number } }) => {
-		from = posToLocation({ lat: position.coords.latitude, lon: position.coords.longitude }, 0);
-	};
+    const distanceM = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+        const rad = Math.PI / 180;
+        const dLat = (b.lat - a.lat) * rad;
+        const dLon = (b.lon - a.lon) * rad;
+        const h =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+        return 2 * 6371000 * Math.asin(Math.sqrt(h));
+    };
+
+    const stopFollowing = () => {
+        if (watchId !== undefined) navigator.geolocation.clearWatch(watchId);
+        watchId = undefined;
+        lastApplied = undefined;
+        following = false;
+    };
+
+    const applyPosition = (position: GeolocationPosition) => {
+        const { latitude: lat, longitude: lon, accuracy } = position.coords;
+        const now = Date.now();
+        if (lastApplied) {
+            if (page.state.selectedItinerary) return; // keep an open journey on screen
+            if (now - lastApplied.at < FOLLOW_MIN_INTERVAL_MS) return;
+            if (distanceM(lastApplied, { lat, lon }) < Math.max(FOLLOW_MIN_DISTANCE_M, accuracy)) return;
+        }
+        lastApplied = { lat, lon, at: now };
+        from = posToLocation({ lat, lon }, 0);
+        if (time.getTime() < now) time = new Date(now);
+    };
+
+    const getLocation = () => {
+        if (following) {
+            stopFollowing();
+            return;
+        }
+        if (!navigator?.geolocation) return;
+        following = true;
+        watchId = navigator.geolocation.watchPosition(
+            applyPosition,
+            (e) => {
+                console.log(e);
+                if (e.code === e.PERMISSION_DENIED) stopFollowing();
+            },
+            { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }
+        );
+    };
+
+    // Stop following when From is changed by anything other than this feature
+    $effect(() => {
+        const m = from?.match;
+        if (following && lastApplied) {
+            if (!m || distanceM(lastApplied, { lat: m.lat, lon: m.lon }) > 5) stopFollowing();
+        }
+    });
+
+    // Stop watching when the search mask goes away (e.g. tab switch)
+    $effect(() => () => stopFollowing());
 </script>
 
 <div
@@ -140,7 +195,10 @@
 		placeholder={t.from}
 		bind:selected={from}
 		bind:items={fromItems}
-	/>
+        endInset={30}
+        reserve={100}
+        onClear={stopFollowing}
+    />
 	<AddressTypeahead
 		place={geocodingBiasPlace}
 		name="to"
@@ -148,17 +206,18 @@
 		bind:selected={to}
 		bind:items={toItems}
 	/>
+    <Button
+            variant="ghost"
+            title={following ? 'Stop following my location' : t.myLocation}
+            class="absolute z-10 right-4 top-0 {following ? 'text-blue-600' : ''}"
+            size="icon"
+            onclick={() => getLocation()}
+    >
+        <LocateFixed class="w-5 h-5" />
+    </Button>
+
 	<Button
-		variant="ghost"
-		title={t.myLocation}
-		class="absolute z-10 right-4 top-0"
-		size="icon"
-		onclick={() => getLocation()}
-	>
-		<LocateFixed class="w-5 h-5" />
-	</Button>
-	<Button
-		class="absolute z-10 right-14 top-6"
+		class="absolute z-10 right-20 top-6"
 		variant="outline"
 		title={t.reverseDirections}
 		size="icon"
