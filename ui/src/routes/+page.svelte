@@ -104,7 +104,7 @@
 	};
 	let dataAttributionLink: string | undefined = $state(undefined);
 	type ColorMode = 'none' | 'stops' | 'rt';
-	let colorMode = $state<ColorMode>('stops');
+    let colorMode = $state<ColorMode>(isSmallScreen.current ? 'stops' : 'rt');
 	const colorModeOptions: { value: ColorMode; label: string; icon: typeof Ban }[] = [
 		{ value: 'none', label: t.colorMode.none, icon: Ban },
 		{ value: 'stops', label: t.colorMode.stops, icon: MapPin },
