@@ -115,6 +115,7 @@
         isSmallScreen.current ? label.replace(/^[^:]*:\s*/, '') : label;
 	let showMap = $state(!isSmallScreen.current);
 	let showRoutes = $state(false);
+    let drawerOpenRequest = $state(0);
 	let lastOneToAllQuery: Parameters<typeof oneToAll>[0] | undefined = undefined;
 	let lastPlanQuery: PlanData | undefined = undefined;
 	let serverConfig: ServerConfig | undefined = $state();
@@ -1426,7 +1427,7 @@
 
 		{#if browser}
 			{#if isSmallScreen.current}
-                <Drawer class="relative z-10 mt-16 h-[calc(100%-4rem)] flex flex-col" bind:showMap>
+                <Drawer class="relative z-10 mt-16 h-[calc(100%-4rem)] flex flex-col" bind:showMap openRequest={drawerOpenRequest}>
 					{@render resultContent()}
 				</Drawer>
 			{:else}
@@ -1519,6 +1520,7 @@
 				<StopsView {map} {bounds} {zoom} {level} {theme} />
 			{/if}
 			<RailViz
+                    onOpenTrip={() => drawerOpenRequest++}
 				{map}
 				{bounds}
 				{zoom}

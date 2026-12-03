@@ -13,17 +13,19 @@
 	import { client } from '@motis-project/motis-client';
 	import type { PickingInfo } from '@deck.gl/core';
 
-	let {
-		map,
-		bounds,
-		zoom,
-		colorMode
-	}: {
-		map: maplibregl.Map | undefined;
-		bounds: maplibregl.LngLatBoundsLike | undefined;
-		zoom: number;
-		colorMode: 'rt' | 'route' | 'mode' | 'none';
-	} = $props();
+    let {
+        map,
+        bounds,
+        zoom,
+        colorMode,
+        onOpenTrip
+    }: {
+        map: maplibregl.Map | undefined;
+        bounds: maplibregl.LngLatBoundsLike | undefined;
+        zoom: number;
+        colorMode: 'rt' | 'route' | 'mode' | 'none';
+        onOpenTrip?: () => void;
+    } = $props();
 
 	//QUERY
 	let startTime = $state(new Date(Date.now()));
@@ -60,15 +62,32 @@
 	//INTERACTION
 	const popup = new maplibregl.Popup({
 		closeButton: false,
-		closeOnClick: true,
+		closeOnClick: false,
 		maxWidth: 'none'
 	});
 
 	let activeHoverIndex: number | null = $state(null);
 	let clickRequested = -1;
 
+    const isTouch =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    let pendingPopup: { index: number; coord: maplibregl.LngLatLike } | null = null;
+
+    let popupTimer: ReturnType<typeof setTimeout> | undefined;
+    const POPUP_MS = 10000;
+
+    const resetSelection = () => {
+        clearTimeout(popupTimer);
+        popup.remove();
+        metadata = undefined;
+        activeHoverIndex = -1;
+        pendingPopup = null;
+    };
+
 	const onHover = (info: PickingInfo) => {
-		activeHoverIndex = info.index;
+        if (isTouch) return;
+        activeHoverIndex = info.index;
 		if (info.picked && info.index !== -1 && metadata) {
 			createPopup(metadata, info.coordinate as maplibregl.LngLatLike);
 		} else {
@@ -76,17 +95,25 @@
 			popup.remove();
 		}
 	};
-	const onClick = (info: PickingInfo) => {
-		if (info.picked && info.index !== -1) {
-			if (info.index != activeHoverIndex || !metadata) {
-				metadata = undefined;
-				activeHoverIndex = info.index;
-				clickRequested = info.index;
-			} else if (metadata) {
-				onClickTrip(metadata.id);
-			}
-		}
-	};
+    const onClick = (info: PickingInfo) => {
+        if (info.picked && info.index !== -1) {
+            if (info.index != activeHoverIndex || !metadata) {
+                metadata = undefined;
+                activeHoverIndex = info.index;
+                if (isTouch) {
+                    pendingPopup = { index: info.index, coord: info.coordinate as maplibregl.LngLatLike };
+                } else {
+                    clickRequested = info.index;
+                }
+            } else if (metadata) {
+                onClickTrip(metadata.id);
+                onOpenTrip?.();
+                if (isTouch) resetSelection();
+            }
+        } else if (isTouch) {
+            resetSelection();
+        }
+    };
 	const createPopup = (trip: MetaData, hoverCoordinate: maplibregl.LngLatLike) => {
 		if (!trip || !map) return;
 
@@ -102,6 +129,9 @@
 			   ${formatTime(new Date(trip.arrival), trip.tz)} ${trip.to}`;
 
 		popup.setLngLat(hoverCoordinate).setHTML(content).addTo(map);
+
+        clearTimeout(popupTimer);
+        if (isTouch) popupTimer = setTimeout(resetSelection, POPUP_MS);
 	};
 
 	//ANIMATION
@@ -197,8 +227,13 @@
 				DATA.colors = new Uint8Array(colors.buffer);
 				DATA.length = length;
 				metadata = e.data.metadata;
+                if (pendingPopup && e.data.metadataIndex === pendingPopup.index && metadata) {
+                    createPopup(metadata, pendingPopup.coord);
+                    pendingPopup = null;
+                }
 				if (clickRequested != -1 && e.data.metadataIndex == clickRequested && metadata) {
 					onClickTrip(metadata.id);
+                    onOpenTrip?.();
 					clickRequested = -1;
 				}
 			}
@@ -217,6 +252,16 @@
 		if (!map || !overlay) return;
 		map.addControl(overlay);
 	});
+    $effect(() => {
+        if (!map || !overlay || !isTouch) return;
+        const onMapClick = (e: maplibregl.MapMouseEvent) => {
+            if (!overlay.pickObject({ x: e.point.x, y: e.point.y })) resetSelection();
+        };
+        map.on('click', onMapClick);
+        return () => {
+            map?.off('click', onMapClick);
+        };
+    });
 	onDestroy(() => {
 		if (animationId) cancelAnimationFrame(animationId);
 		if (overlay) map?.removeControl(overlay);

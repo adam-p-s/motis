@@ -8,12 +8,14 @@
 	let {
 		ref = $bindable(null),
 		showMap = $bindable(),
+        openRequest = 0,
 		class: className,
 		children,
 		...restProps
 	}: {
 		ref?: HTMLDivElement | null;
 		showMap?: boolean;
+        openRequest?: number;
 		class?: string;
 		children?: Snippet;
 	} & HTMLAttributes<HTMLDivElement> = $props();
@@ -68,6 +70,16 @@
     });
 
 	$effect(() => resetScroll(container!));
+
+    let lastOpenRequest = openRequest;
+    $effect(() => {
+        if (openRequest === lastOpenRequest) return;
+        lastOpenRequest = openRequest;
+        if (!ref) return;
+        ref.style.transform = `translateY(${minTranslate}px)`;
+        expanded = true;
+        saveState();
+    });
 
 	const getScrollableElement = (element: Element): Element | null => {
 		while (element && element !== document.documentElement) {
