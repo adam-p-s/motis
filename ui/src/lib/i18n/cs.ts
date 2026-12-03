@@ -192,7 +192,7 @@ const translations: Translations = {
 	colorMode: {
 		none: 'No Map Visualization',
 		stops: 'Stops',
-		rt: 'Timetable: Delays',
+		rt: 'Timetable: Real-time',
 		route: 'Timetable: Line Colors',
 		mode: 'Timetable: Transport Modes'
 	},

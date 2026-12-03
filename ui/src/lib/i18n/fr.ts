@@ -190,7 +190,7 @@ const translations: Translations = {
 	colorMode: {
 		none: 'Pas d’affichage sur la carte',
 		stops: 'Stations',
-		rt: 'Horaires : retards',
+		rt: 'Horaires : temps réel',
 		route: 'Horaires : couleurs des lignes',
 		mode: 'Horaires : modes de transport'
 	},

@@ -187,7 +187,7 @@ const translations: Translations = {
 	colorMode: {
 		none: 'Keine Kartendarstellung',
 		stops: 'Haltestellen',
-		rt: 'Fahrplan: Verspätung',
+		rt: 'Fahrplan: Echtzeit',
 		route: 'Fahrplan: Linienfarben',
 		mode: 'Fahrplan: Verkehrsmittel'
 	},
