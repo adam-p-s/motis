@@ -111,6 +111,8 @@
 
 		{ value: 'rt', label: t.colorMode.rt, icon: Rss }
 	];
+    const shortLabel = (label: string) =>
+        isSmallScreen.current ? label.replace(/^[^:]*:\s*/, '') : label;
 	let showMap = $state(!isSmallScreen.current);
 	let showRoutes = $state(false);
 	let lastOneToAllQuery: Parameters<typeof oneToAll>[0] | undefined = undefined;
@@ -1453,13 +1455,14 @@
 				<Control position="top-right" class="w-fit float-right">
 					{@const selectedColorMode = colorModeOptions.find((o) => o.value == colorMode)}
 					<Select.Root type="single" bind:value={colorMode} items={colorModeOptions}>
-						<Select.Trigger class="bg-background w-40 gap-2">
-							{#if selectedColorMode}
-								{@const Icon = selectedColorMode.icon}
-								<Icon class="h-[1.2rem] w-[1.2rem]" />
-								<span class="grow text-left">{selectedColorMode.label}</span>
-							{/if}
-						</Select.Trigger>
+                        <Select.Trigger class="bg-background w-40 md:w-56 gap-2">
+                            {#if selectedColorMode}
+                                {@const Icon = selectedColorMode.icon}
+
+                                <Icon class="h-4 w-4 md:h-[1.2rem] md:w-[1.2rem] shrink-0" />
+                                <span class="grow min-w-0 text-left whitespace-normal">{shortLabel(selectedColorMode.label)}</span>
+                            {/if}
+                        </Select.Trigger>
 						<Select.Content align="end">
 							{#each colorModeOptions as option (option.value)}
 								{@const Icon = option.icon}
