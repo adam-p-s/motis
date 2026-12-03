@@ -26,11 +26,46 @@
 	let isDragging = false;
 	let fromHandle = false;
 	let container: HTMLElement | null;
+    const STATE_KEY = 'drawerExpanded';
 
-	onMount(() => {
-		const cleanup = restoreScroll(container!);
-		return cleanup;
-	});
+    const hasTrip = () => {
+        const p = new URLSearchParams(window.location.search);
+        return p.has('itineraryId') || p.has('tripId') || p.has('stopId');
+    };
+
+    const loadState = (): boolean | null => {
+        try {
+            const v = sessionStorage.getItem(STATE_KEY);
+            return v === null ? null : v === '1';
+        } catch {
+            return null;
+        }
+    };
+
+    const saveState = () => {
+        try {
+            sessionStorage.setItem(STATE_KEY, expanded ? '1' : '0');
+        } catch {}
+    };
+
+    onMount(() => {
+        const cleanup = restoreScroll(container!);
+
+        const saved = loadState();
+        const open = saved ?? hasTrip();
+
+        if (!open) {
+            ref!.style.transition = 'none';
+            ref!.style.transform = `translateY(${window.innerHeight * maxTranslate}px)`;
+            expanded = false;
+            showMap = true;
+            requestAnimationFrame(() => {
+                if (ref) ref.style.transition = '';
+            });
+        }
+
+        return cleanup;
+    });
 
 	$effect(() => resetScroll(container!));
 
@@ -84,6 +119,7 @@
 		} else {
 			ref!.style.transform = `translateY(${expanded ? minTranslate : window.innerHeight * maxTranslate}px)`;
 		}
+        saveState();
 		fromHandle = false;
 	};
 </script>
@@ -106,6 +142,7 @@
 			showMap = true;
 			ref!.style.transform = `translateY(${(expanded ? window.innerHeight : 0) * maxTranslate}px)`;
 			expanded = !expanded;
+            saveState();
 		}}
 	>
 		<div
