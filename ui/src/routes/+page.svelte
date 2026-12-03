@@ -190,8 +190,8 @@
 			}
 			const r = d.data;
 			if (r) {
-				center = [r.lon, r.lat];
-				zoom = r.zoom;
+                center = [18.0686, 59.3293]; // central Stockholm
+                zoom = isSmallScreen.current ? 10 : 11;
 				serverConfig = r.serverConfig;
 			}
 			dataLoaded = true;
