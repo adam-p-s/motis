@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/translation';
-	import { ArrowUpDown, LocateFixed } from '@lucide/svelte';
+	import { ArrowUpDown, Clock, LocateFixed } from '@lucide/svelte';
 	import type * as maplibregl from 'maplibre-gl';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -233,8 +233,18 @@
 	>
 		<ArrowUpDown class="w-5 h-5" />
 	</Button>
-	<div class="flex min-h-0 flex-row gap-2 flex-wrap">
-		<DateInput bind:value={time} />
+	<div class="flex min-h-0 flex-row gap-1.5 md:gap-2 flex-wrap">
+        <DateInput bind:value={time} class="px-1.5 md:px-3" />
+        <Button
+                variant="ghost"
+                size="icon"
+                class="w-7 px-0 md:w-9 -mx-[3px] md:mx-0"
+                title="Now"
+                aria-label="Now"
+                onclick={() => (time = new Date())}
+        >
+            <Clock class="h-4 w-4 md:h-5 md:w-5" />
+        </Button>
 		<RadioGroup.Root
 			class="flex"
 			bind:value={() => (arriveBy ? 'arrival' : 'departure'), (v) => (arriveBy = v === 'arrival')}
