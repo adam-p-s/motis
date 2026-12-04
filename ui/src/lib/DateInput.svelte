@@ -29,13 +29,17 @@
 		className
 	)}
 	bind:this={el}
-	onchange={(e) => {
-		// @ts-expect-error target exists, value exists
-		const dateTimeLocalValue = e.target!.value!;
-		const fakeUtcTime = new Date(`${dateTimeLocalValue}Z`);
-		if (!isNaN(fakeUtcTime.getTime())) {
-			/* eslint-disable-next-line svelte/prefer-svelte-reactivity */
-			value = new Date(fakeUtcTime.getTime() + fakeUtcTime.getTimezoneOffset() * 60000);
-		}
-	}}
+    onchange={(e) => {
+       // @ts-expect-error target exists, value exists
+       const dateTimeLocalValue = e.target!.value!;
+       const fakeUtcTime = new Date(`${dateTimeLocalValue}Z`);
+       if (!isNaN(fakeUtcTime.getTime())) {
+          /* eslint-disable-next-line svelte/prefer-svelte-reactivity */
+          value = new Date(fakeUtcTime.getTime() + fakeUtcTime.getTimezoneOffset() * 60000);
+       } else {
+          // Cleared via the picker's Reset: fall back to now
+          /* eslint-disable-next-line svelte/prefer-svelte-reactivity */
+          value = new Date();
+       }
+    }}
 />
