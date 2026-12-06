@@ -10,7 +10,10 @@
 		Waypoints,
 		MountainSnow,
 		Compass,
-		RefreshCw
+		RefreshCw,
+        RotateCcw,
+        House,
+        LocateOff
 	} from '@lucide/svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getStyle } from '$lib/map/style';
@@ -182,6 +185,9 @@
 		geolocate.trigger();
 	};
 
+    const DEFAULT_CENTER: [number, number] = [18.0686, 59.3293];
+    const defaultZoom = () => (isSmallScreen.current ? 10 : 11);
+
 	onMount(async () => {
 		initial().then((d) => {
 			if (d.response.headers.has('Link')) {
@@ -191,8 +197,8 @@
 			}
 			const r = d.data;
 			if (r) {
-                center = [18.0686, 59.3293]; // central Stockholm
-                zoom = isSmallScreen.current ? 10 : 11;
+                center = DEFAULT_CENTER;
+                zoom = defaultZoom();
 				serverConfig = r.serverConfig;
 			}
 			dataLoaded = true;
@@ -1092,6 +1098,15 @@
 			}
 		});
 	});
+
+    const resetMap = () => {
+        lastFlownTo = undefined;
+        // The control can need two toggles to reach "off"
+        if (locating) geolocate.trigger();
+        if (locating) geolocate.trigger();
+        map?.flyTo({ center: DEFAULT_CENTER, zoom: defaultZoom(), bearing: 0, pitch: 0 });
+    };
+
 	type CloseFn = () => void;
 </script>
 
@@ -1496,6 +1511,9 @@
 						<MountainSnow class="w-5 h-5" />
 					</Button>
                     {/if}
+                    <Button size="icon" variant="secondary" title="Reset map view" aria-label="Reset map view" onclick={resetMap}>
+                        <LocateOff class="w-5 h-5" />
+                    </Button>
 				</Control>
 				{#if showRoutes}
 					<Routes
