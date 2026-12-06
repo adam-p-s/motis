@@ -1057,9 +1057,8 @@
         }
 
         tick().then(() => {
-            if (!geolocate.trigger()) {
-                map.once('load', () => geolocate.trigger());
-            }
+            if (map.loaded()) geolocate.trigger();
+            else map.once('load', () => geolocate.trigger());
         });
     });
 
