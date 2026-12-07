@@ -247,8 +247,8 @@
                 variant="ghost"
                 size="icon"
                 class="w-7 px-0 md:w-9 -mx-[3px] md:mx-0"
-                title="Now"
-                aria-label="Now"
+                title="t.resetTimeToNow"
+                aria-label="t.resetTimeToNow"
                 onclick={() => (time = new Date())}
         >
             <Clock class="h-4 w-4 md:h-5 md:w-5" />

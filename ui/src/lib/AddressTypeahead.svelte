@@ -216,8 +216,8 @@
                 <button
                         type="button"
                         class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
-                        title="My closest stop"
-                        aria-label="My closest stop"
+                        title="t.closestStop"
+                        aria-label="t.closestStop"
                         disabled={nearestBusy}
                         onclick={onNearest}
                 >

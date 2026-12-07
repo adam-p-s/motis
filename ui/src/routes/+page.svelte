@@ -1201,8 +1201,8 @@
                         variant="ghost"
                         size="icon"
                         class="shrink-0 bg-muted text-muted-foreground hover:bg-muted active:bg-background active:text-foreground"
-                        title="Reset search"
-                        aria-label="Reset search"
+                        title="t.resetSearch"
+                        aria-label="t.resetSearch"
                         onclick={resetSearch}
                 >
                     <RotateCcw class="w-5 h-5" />
@@ -1556,7 +1556,7 @@
 						<MountainSnow class="w-5 h-5" />
 					</Button>
                     {/if}
-                    <Button size="icon" variant="secondary" title="Reset map view" aria-label="Reset map view" onclick={resetMap}>
+                    <Button size="icon" variant="secondary" title="t.resetMapView" aria-label="t.resetMapView" onclick={resetMap}>
                         <LocateOff class="w-5 h-5" />
                     </Button>
 				</Control>
