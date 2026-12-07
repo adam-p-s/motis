@@ -199,6 +199,10 @@ const translations: Translations = {
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Show my location',
 	toggleHillshades: 'Toggle hillshades overlay',
+	closestStop: 'My closest stop',
+	resetMapView: 'Reset map view',
+	resetSearch: 'Reset search',
+	resetTimeToNow: 'Now',
 	routes: (n: number) => {
 		switch (n) {
 			case 0:

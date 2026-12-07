@@ -194,6 +194,10 @@ export type Translations = {
 	resetToNorth: string;
 	showMyLocation: string;
 	toggleHillshades: string;
+	closestStop: string;
+	resetMapView: string;
+	resetSearch: string;
+	resetTimeToNow: string;
 	routes: (n: number) => string;
 	pageTitle: {
 		default: string;

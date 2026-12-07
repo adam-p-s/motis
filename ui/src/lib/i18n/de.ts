@@ -194,6 +194,10 @@ const translations: Translations = {
 	resetToNorth: 'Reset to north',
 	showMyLocation: 'Meinen Standort anzeigen',
 	toggleHillshades: 'Schummerung ein/aus',
+	closestStop: 'Meine nächste Haltestelle',
+	resetMapView: 'Kartenansicht zurücksetzen',
+	resetSearch: 'Suche zurücksetzen',
+	resetTimeToNow: 'Jetzt',
 	routes: (n: number) => {
 		switch (n) {
 			case 0:
