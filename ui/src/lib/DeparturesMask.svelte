@@ -6,13 +6,25 @@
     import { reverseGeocode } from '@motis-project/motis-client';
 
     let {
-        time = $bindable()
+        time = $bindable(),
+        resetKey = 0
     }: {
         time: Date;
+        resetKey?: number;
     } = $props();
 
     let from = $state<Location>() as Location;
     let fromItems = $state<Array<Location>>([]);
+
+    // Clears the box when the page's search reset is pressed
+    let lastResetKey = resetKey;
+    $effect(() => {
+        if (resetKey !== lastResetKey) {
+            lastResetKey = resetKey;
+            from = undefined as unknown as Location;
+            fromItems = [];
+        }
+    });
 
     // Look up the stop closest to the user's current position and open its
     // departures card, exactly as if the stop had been clicked on the map.

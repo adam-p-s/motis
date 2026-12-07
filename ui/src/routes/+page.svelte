@@ -84,6 +84,7 @@
 	import StopsView from '$lib/map/stops/StopsView.svelte';
 	import { formatDate } from '$lib/toDateTime';
 	import { getPageTitle } from '$lib/pageTitle';
+    import { forgetPosition, rememberPosition } from '$lib/lastPosition';
 
 	const urlParams = browser ? new URLSearchParams(window.location.search) : undefined;
 
@@ -397,7 +398,8 @@
 	let advancedOptionsOpen = $state<boolean>(false);
 	let isochronesAdvancedOptionsOpen = $state<boolean>(false);
     let followingLocation = $state(false);
-	let fromMarker = $state<maplibregl.Marker>();
+    let departuresResetKey = $state(0);
+    let fromMarker = $state<maplibregl.Marker>();
 	let toMarker = $state<maplibregl.Marker>();
 	let oneMarker = $state<maplibregl.Marker>();
 	let stopMarker = $state<maplibregl.Marker>();
@@ -1099,12 +1101,37 @@
 		});
 	});
 
+    const stopMapLocation = () => {
+        // Toggle the control until it reaches "off" (at most: background -> lock -> off)
+        const state = () => (geolocate as unknown as { _watchState: string })._watchState;
+        for (let i = 0; i < 3 && state() !== 'OFF'; i++) geolocate.trigger();
+        forgetPosition('map');
+    };
+
     const resetMap = () => {
         lastFlownTo = undefined;
-        // The control can need two toggles to reach "off"
-        if (locating) geolocate.trigger();
-        if (locating) geolocate.trigger();
+        stopMapLocation();
         map?.flyTo({ center: DEFAULT_CENTER, zoom: defaultZoom(), bearing: 0, pitch: 0 });
+    };
+
+    const resetSearch = () => {
+        clearTimeout(searchDebounceTimer);
+        followingLocation = false;
+        from = parseLocation(undefined, undefined, undefined);
+        to = parseLocation(undefined, undefined, undefined);
+        via = undefined;
+        viaMinimumStay = undefined;
+        viaLabels = {};
+        time = new Date();
+        stop = undefined;
+        stopNameFromResponse = '';
+        baseResponse = undefined;
+        routingResponses = [];
+        lastPlanQuery = undefined;
+        refreshedItinerary = undefined;
+        lastFlownTo = undefined;
+        departuresResetKey++;
+        replaceState(window.location.pathname, { activeTab });
     };
 
 	type CloseFn = () => void;
@@ -1156,13 +1183,25 @@
 			bind:value={() => activeTab, setActiveTab}
 			class="flex h-full min-h-0 max-h-[97dvh] max-w-full w-[var(--panel-w)] flex-col overflow-hidden"
 		>
-			<Tabs.List class="grid shrink-0 grid-cols-2">
+            <div class="flex items-center gap-1">
+            <Tabs.List class="grid w-full min-w-0 flex-1 grid-cols-2">
 				<Tabs.Trigger value="connections">{t.connections}</Tabs.Trigger>
 				<Tabs.Trigger value="departures">{t.departures}</Tabs.Trigger>
                 {#if false}
                     <Tabs.Trigger value="isochrones">{t.isochrones.title}</Tabs.Trigger>
                 {/if}
 			</Tabs.List>
+                <Button
+                        variant="ghost"
+                        size="icon"
+                        class="shrink-0 bg-muted text-muted-foreground hover:bg-muted active:bg-background active:text-foreground"
+                        title="Reset search"
+                        aria-label="Reset search"
+                        onclick={resetSearch}
+                >
+                    <RotateCcw class="w-5 h-5" />
+                </Button>
+            </div>
 			<Tabs.Content value="connections" class="min-h-0 overflow-hidden">
 				<Card class="max-h-[calc(97dvh-2.5rem)] overflow-hidden bg-background rounded-lg">
 					<SearchMask
@@ -1220,7 +1259,7 @@
                 <Card
                         class="max-h-[calc(97dvh-2.5rem)] overflow-y-auto overflow-x-hidden bg-background rounded-lg"
                 >
-                    <DeparturesMask bind:time />
+                    <DeparturesMask bind:time resetKey={departuresResetKey} />
                 </Card>
             </Tabs.Content>
             {#if false}
@@ -1558,7 +1597,7 @@
 
 			<Popup trigger="contextmenu" children={contextMenu} />
 
-			{#if from && activeTab == 'connections'}
+			{#if from?.match && activeTab == 'connections'}
 				<Marker
 					color="green"
 					draggable={true}
@@ -1578,7 +1617,7 @@
 				/>
 			{/if}
 
-			{#if to && activeTab == 'connections'}
+			{#if to?.match && activeTab == 'connections'}
 				<Marker color="red" draggable={true} {level} bind:location={to} bind:marker={toMarker} />
 			{/if}
 

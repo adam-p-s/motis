@@ -19,6 +19,7 @@
 	import { posToLocation, type Location } from '$lib/Location';
 	import type { PrePostDirectMode } from '$lib/Modes';
     import { page } from '$app/state';
+    import { forgetPosition, rememberPosition } from '$lib/lastPosition';
 
 	let {
 		geocodingBiasPlace,
@@ -137,6 +138,7 @@
     };
 
     const stopFollowing = () => {
+        forgetPosition('search');
         if (watchId !== undefined) navigator.geolocation.clearWatch(watchId);
         watchId = undefined;
         lastApplied = undefined;
@@ -183,6 +185,11 @@
 
     // Stop watching when the search mask goes away (e.g. tab switch)
     $effect(() => () => stopFollowing());
+
+    // Stop the position watch when following is turned off from outside (e.g. the reset)
+    $effect(() => {
+        if (!following && watchId !== undefined) stopFollowing();
+    });
 </script>
 
 <div
