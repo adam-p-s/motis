@@ -147,6 +147,7 @@
 
     const applyPosition = (position: GeolocationPosition) => {
         const { latitude: lat, longitude: lon, accuracy } = position.coords;
+        rememberPosition('search', lat, lon);
         const now = Date.now();
         if (lastApplied) {
             if (page.state.selectedItinerary) return; // keep an open journey on screen

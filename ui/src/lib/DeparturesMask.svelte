@@ -3,6 +3,7 @@
     import { type Location } from '$lib/Location';
     import { t } from '$lib/i18n/translation';
     import { onClickStop } from '$lib/utils';
+    import { recentPosition } from '$lib/lastPosition';
     import { reverseGeocode } from '@motis-project/motis-client';
 
     let {
@@ -30,36 +31,42 @@
     // departures card, exactly as if the stop had been clicked on the map.
     let findingNearest = $state(false);
 
-    const showNearestStopDepartures = () => {
+    const getPosition = () =>
+        new Promise<GeolocationPosition>((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                timeout: 20000,
+                maximumAge: 30000
+            })
+        );
+
+    const showNearestStopDepartures = async () => {
         if (findingNearest || !navigator.geolocation) return;
         findingNearest = true;
-        navigator.geolocation.getCurrentPosition(
-            async (pos) => {
-                try {
-                    const { data, error } = await reverseGeocode({
-                        query: {
-                            place: `${pos.coords.latitude},${pos.coords.longitude}`,
-                            type: ['STOP'],
-                            numResults: 1
-                        }
-                    });
-                    const nearest = data?.[0];
-                    if (error || !nearest) {
-                        return;
-                    }
-                    onClickStop(nearest.name, nearest.id, new Date(), false, false, false);
-                } catch (e) {
-                    console.log(e);
-                } finally {
-                    findingNearest = false;
-                }
-            },
-            (err) => {
-                console.log(err);
-                findingNearest = false;
-            },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-        );
+        try {
+            // Reuse the position of a running location feature; ask the browser only if there is none
+            const known = recentPosition(5 * 60000);
+            let lat: number;
+            let lon: number;
+            if (known) {
+                lat = known.lat;
+                lon = known.lon;
+            } else {
+                const fix = await getPosition();
+                lat = fix.coords.latitude;
+                lon = fix.coords.longitude;
+            }
+            const { data, error } = await reverseGeocode({
+                query: { place: `${lat},${lon}`, type: ['STOP'], numResults: 1 }
+            });
+            const nearest = data?.[0];
+            if (error || !nearest) return;
+            onClickStop(nearest.name, nearest.id, new Date(), false, false, false);
+        } catch (e) {
+            console.log(e);
+        } finally {
+            findingNearest = false;
+        }
     };
 </script>
 

@@ -173,7 +173,9 @@
 
 	const geolocate = new maplibregl.GeolocateControl({
 		positionOptions: {
-			enableHighAccuracy: true
+			enableHighAccuracy: true,
+            maximumAge: 60000,
+            timeout: 20000
 		},
 		showAccuracyCircle: false,
 		trackUserLocation: true
@@ -181,6 +183,11 @@
 
     geolocate.on('trackuserlocationstart', () => (locating = true));
     geolocate.on('trackuserlocationend', () => (locating = false));
+
+    geolocate.on('geolocate', (e) => {
+        const p = e as unknown as GeolocationPosition;
+        rememberPosition('map', p.coords.latitude, p.coords.longitude);
+    });
 
 	const getLocation = () => {
 		geolocate.trigger();
