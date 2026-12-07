@@ -1138,7 +1138,6 @@
         refreshedItinerary = undefined;
         lastFlownTo = undefined;
         departuresResetKey++;
-        replaceState(window.location.pathname, { activeTab });
     };
 
 	type CloseFn = () => void;
