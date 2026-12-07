@@ -6,6 +6,7 @@
 	import { language } from './i18n/translation';
 	import * as maplibregl from 'maplibre-gl';
 	import { getModeStyle, type LegLike } from './modeStyle';
+    import { untrack } from 'svelte';
 	let {
 		items = $bindable([]),
 		selected = $bindable(),
@@ -130,12 +131,19 @@
 		};
 	};
 
-	$effect(() => {
-		if (selected) {
-			match = JSON.stringify(selected.match);
-			inputValue = selected.label!;
-		}
-	});
+    $effect(() => {
+        if (selected?.match) {
+            match = JSON.stringify(selected.match);
+            inputValue = selected.label!;
+        } else if (untrack(() => match)) {
+            // selection was reset from outside
+            clearTimeout(timer);
+            match = '';
+            inputValue = '';
+            items = [];
+            if (ref) (ref as HTMLInputElement).value = '';
+        }
+    });
 
 	let ref = $state<HTMLElement | null>(null);
 	$effect(() => {
